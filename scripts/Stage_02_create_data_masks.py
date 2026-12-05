@@ -16,7 +16,7 @@ from src.Utils import utils as utils
 from astropy.io import fits
 from astropy import units as u
 from astropy import constants as const
-from astropy.table import Table
+from src.Processing.mask_tables import build_mask_hdus
 import logging
 import datetime as dt
 
@@ -57,7 +57,7 @@ def create_data_masks(mode):
     s = dt.datetime.now()
     starttime = t.ctime(t.time())
     start = t.process_time()
-    start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+    start_time = utils.processing_time_label(s)
     print("Start time :", start_time)
     # Choose an output hdf5 file to work with
 
@@ -65,53 +65,6 @@ def create_data_masks(mode):
     hdu_pr = fits.PrimaryHDU()
     hdu_pr.writeto(fit_filename, overwrite=True)
     hdu = fits.open(fit_filename, mode='update')
-
-    # Boolen arrays for MASKing.
-    MASKSPBH1 = np.array([], dtype='bool')
-    MASKSPBH2 = np.array([], dtype='bool')
-
-    MASKPREMT = np.array([], dtype='bool')
-    MASKPSTMT = np.array([], dtype='bool')
-
-    MASKSPunb = np.array([], dtype='bool')
-    MASKSPdco = np.array([], dtype='bool')
-    MASKSPmrgr = np.array([], dtype='bool')
-
-    MASKPREMTBH1 = np.array([], dtype='bool')
-    MASKPSTMTBH1 = np.array([], dtype='bool')
-
-    MASKPREMTBH2 = np.array([], dtype='bool')
-    MASKPSTMTBH2 = np.array([], dtype='bool')
-
-    MASKPREMTinSP = np.array([], dtype='bool')
-    MASKPSTMTinSP = np.array([], dtype='bool')
-
-    MASKPREMTBHNS1 = np.array([], dtype='bool')
-    MASKPSTMTBHNS1 = np.array([], dtype='bool')
-
-    MASKPREMTBHNS2 = np.array([], dtype='bool')
-    MASKPSTMTBHNS2 = np.array([], dtype='bool')
-
-    MASKPREMTnonBH = np.array([], dtype='bool')
-    MASKPSTMTnonBH = np.array([], dtype='bool')
-
-    MASKPREMTSEMAJ = np.array([], dtype='bool')
-    MASKPSTMTSEMAJ = np.array([], dtype='bool')
-
-    MASKPREMTORBPER = np.array([], dtype='bool')
-    MASKPSTMTORBPER = np.array([], dtype='bool')
-
-    MASKPREMTnegCE = np.array([], dtype='bool')
-    MASKPSTMTnegCE = np.array([], dtype='bool')
-
-    MASKPREMTposCE = np.array([], dtype='bool')
-    MASKPSTMTposCE = np.array([], dtype='bool')
-
-    MASKFIRSTMT = np.array([], dtype='bool')
-    MASKLASTMT = np.array([], dtype='bool')
-
-    MASKPREMTSEARCHABILITY = np.array([], dtype='bool')
-    MASKPSTMTSEARCHABILITY = np.array([], dtype='bool')
 
     fits_data = pathToFiles + '/stage_01_output.fits'
     with fits.open(fits_data) as hdul:
@@ -198,12 +151,9 @@ def create_data_masks(mode):
     ## may add eccentricity later on
     CEAFTERMT = MT['CEAFTERMT']
 
-    MASKSPBH1 = ((SP['STELLARTYPESP1']  == 14) & (SP['STELLARTYPESP2']  != 14)) 
-    MASKSPBH2 = ((SP['STELLARTYPESP1']  != 14) & (SP['STELLARTYPESP2']  == 14))
-    MASKPREMTBH1 = ((MT['STELLARTYPEPREMT1']  == 14) & (MT['STELLARTYPEPREMT2']  != 14)) 
-    MASKPREMTBH2 = ((MT['STELLARTYPEPREMT1']  != 14) & (MT['STELLARTYPEPREMT2']  == 14))       
-    MASKPSTMTBH1 = ((MT['STELLARTYPEPSTMT1']  == 14) & (MT['STELLARTYPEPSTMT2']  != 14)) 
-    MASKPSTMTBH2 = ((MT['STELLARTYPEPSTMT1']  != 14) & (MT['STELLARTYPEPSTMT2']  == 14))
+    MASKSPBH1, MASKSPBH2 = calc.single_black_hole_masks(SP['STELLARTYPESP1'], SP['STELLARTYPESP2'])
+    MASKPREMTBH1, MASKPREMTBH2 = calc.single_black_hole_masks(MT['STELLARTYPEPREMT1'], MT['STELLARTYPEPREMT2'])
+    MASKPSTMTBH1, MASKPSTMTBH2 = calc.single_black_hole_masks(MT['STELLARTYPEPSTMT1'], MT['STELLARTYPEPSTMT2'])
 
     MASKSPunb = (SP['EVOLUTIONSTATSP'] == 14)
     MASKSPdco = (SP['EVOLUTIONSTATSP'] == 11)
@@ -211,35 +161,19 @@ def create_data_masks(mode):
 
     MASKMTinSP =  np.isin(SP['SPs'], MT['MTs'])
 
-    MASKPREMTnonBH = ((MT['STELLARTYPEPREMT1'] != 14) & (MT['STELLARTYPEPREMT2'] != 14)) #none is bh
-    MASKPREMTBHNS1 = ((MT['STELLARTYPEPREMT1'] == 14) & (MT['STELLARTYPEPREMT2'] == 13)) #primary is bh secondary is ns
-    MASKPREMTBHNS2 = ((MT['STELLARTYPEPREMT1'] == 13) & (MT['STELLARTYPEPREMT2'] == 14)) #primary is ns secondary is bh
-    MASKPREMTBHMS1 = ((MT['STELLARTYPEPREMT1'] == 14) & ((MT['STELLARTYPEPREMT2'] == 0)|(MT['STELLARTYPEPREMT2'] == 1))) #primary is bh secondary is MS
-    MASKPREMTBHMS2 = (((MT['STELLARTYPEPREMT1'] == 0)|(MT['STELLARTYPEPREMT1'] == 1)) & (MT['STELLARTYPEPREMT2'] == 14)) #primary is MS secondary is bh
-
-    MASKPSTMTnonBH = ((MT['STELLARTYPEPSTMT1'] != 14) & (MT['STELLARTYPEPSTMT2'] != 14)) #none is bh
-    MASKPSTMTBHNS1 = ((MT['STELLARTYPEPSTMT1'] == 14) & (MT['STELLARTYPEPSTMT2'] == 13)) #primary is bh secondary is ns
-    MASKPSTMTBHNS2 = ((MT['STELLARTYPEPSTMT1'] == 13) & (MT['STELLARTYPEPSTMT2'] == 14)) #primary is ns secondary is bh
-    MASKPSTMTBHMS1 = ((MT['STELLARTYPEPSTMT1'] == 14) & ((MT['STELLARTYPEPSTMT2'] == 0) | (MT['STELLARTYPEPSTMT2'] == 1))) #primary is bh secondary is MS
-    MASKPSTMTBHMS2 = (((MT['STELLARTYPEPSTMT1'] == 0) | (MT['STELLARTYPEPSTMT1'] == 1)) & (MT['STELLARTYPEPSTMT2'] == 14)) #primary is MS secondary is bh
+    MASKPREMTnonBH, MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTBHMS1, MASKPREMTBHMS2 = calc.binary_stellar_type_masks(
+        MT['STELLARTYPEPREMT1'], MT['STELLARTYPEPREMT2'])
+    MASKPSTMTnonBH, MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2 = calc.binary_stellar_type_masks(
+        MT['STELLARTYPEPSTMT1'], MT['STELLARTYPEPSTMT2'])
 
 
-    MASKPREMTSEMAJ = (MT['SEMIMAJORAXISPREMT'] <= 3.0)
-    MASKPSTMTSEMAJ = (MT['SEMIMAJORAXISPSTMT'] <= 3.0)
+    (MASKPREMTSEMAJ, MASKPSTMTSEMAJ, MASKPREMTORBPER, MASKPSTMTORBPER,
+     MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda, MASKPREMTORBPER_masuda,
+     MASKPSTMTORBPER_masuda) = calc.transfer_orbit_masks(
+        MT['SEMIMAJORAXISPREMT'], MT['SEMIMAJORAXISPSTMT'], ORBITALPERIODPREMT, ORBITALPERIODPSTMT)
 
-    MASKPREMTORBPER = (ORBITALPERIODPREMT <= 70)
-    MASKPSTMTORBPER = (ORBITALPERIODPSTMT <= 70)
-
-    MASKPREMTSEMAJ_masuda = (MT['SEMIMAJORAXISPREMT'] <= 0.4)
-    MASKPSTMTSEMAJ_masuda = (MT['SEMIMAJORAXISPSTMT'] <= 0.4)
-
-    MASKPREMTORBPER_masuda = (ORBITALPERIODPREMT <= 30)
-    MASKPSTMTORBPER_masuda = (ORBITALPERIODPSTMT <= 30)
-
-    MASKPREMTnegCE =  np.isin(MT['MTs']*MASKFIRSTMT, CE['CEs'], invert=True)
-    MASKPREMTposCE =  np.isin(MT['MTs']*MASKFIRSTMT, CE['CEs'])
-    MASKPSTMTnegCE =  np.isin(MT['MTs']*MASKLASTMT, CE['CEs'], invert=True)
-    MASKPSTMTposCE =  np.isin(MT['MTs']*MASKLASTMT, CE['CEs'])
+    MASKPREMTnegCE, MASKPREMTposCE, MASKPSTMTnegCE, MASKPSTMTposCE = calc.mass_transfer_ce_masks(
+        MT['MTs'], MASKFIRSTMT, MASKLASTMT, CE['CEs'])
     # print('maskpremtnegce, posce, pstnegce, pstposce ', len(MASKPREMTnegCE),len(MASKPREMTposCE),len(MASKPSTMTnegCE),len(MASKPSTMTposCE))
 
     # arrays_to_save = [MASKPREMTBH1,MASKPREMTBH2,MASKPREMTBHNS1,MASKPREMTBHNS2,
@@ -260,110 +194,47 @@ def create_data_masks(mode):
     #     print(len(e))
 
 
-    print(f'Run : {start_time}')
-
-    print(f"Number of systems: {len(SP['MASSZAMSSP1'])}") 
-    print(f"Number of systems forming MT (via SP STATUS): {np.sum(MASKMTinSP)}") 
-    print(f"Number of systems forming MT (via MT mass): {np.sum(MASKFIRSTMT)}")  
-    print(f"Number of primary mass BHs (SP):  {np.sum(MASKSPBH1)}") 
-    print(f"Number of primary mass BHs (MT): {np.sum(MASKPREMTBH1)}")   
-    print(f"Number of secondary mass BHs (SP): {np.sum(MASKSPBH2)}") 
-    print(f"Number of secondary mass BHs (MT): {np.sum(MASKPREMTBH2)}")      
-    print(f"Number of unbound binaries (SP): {np.sum(MASKSPunb)}")  
-    print(f"Number of double compact objects (SP): {np.sum(MASKSPdco)}")   
-    print(f"Number of mergers (SP): {np.sum(MASKSPmrgr)}")
-    print(f"Number of BH-NS binaries (pre MT): {np.sum(MASKPREMTBHNS1)}") 
-    print(f"Number of NS-BH binaries (pre MT): {np.sum(MASKPREMTBHNS2)}") 
-
-    print(f"Number of systems without any BHs (pre MT):  {np.sum(MASKPREMTnonBH)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU (pre MT):  {np.sum(MASKPREMTSEMAJ)}") 
-    print(f"Number of systems undergoing CE (pre MT):  {np.sum(MASKPREMTposCE)}") 
-    print(f"Number of systems not undergoing CE (pre MT):  {np.sum(MASKPREMTnegCE)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU AND undergoing CE (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTposCE)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTnegCE)}") 
-    print(f"Number of systems with orbital period < 70 days AND undergoing CE (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTposCE)}") 
-    print(f"Number of systems with orbital period < 70 days AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTnegCE)}")     
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND undergoing CE (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTposCE)}") 
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTnegCE)}") 
-    print(f"Number of BH-NS binaries (pst MT):  {np.sum(MASKPSTMTBHNS1)}") 
-    print(f"Number of NS-BH binaries (pst MT):  {np.sum(MASKPSTMTBHNS2)}") 
-
-    print(f"Number of systems without any BHs (pst MT):  {np.sum(MASKPSTMTnonBH)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU (pst MT):  {np.sum(MASKPSTMTSEMAJ)}") 
-    print(f"Number of systems undergoing CE (pst MT):  {np.sum(MASKPSTMTposCE)}") 
-    print(f"Number of systems not undergoing CE (pst MT):  {np.sum(MASKPSTMTnegCE)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU AND undergoing CE (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTposCE)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTnegCE)}") 
-    print(f"Number of systems with orbital period < 70 days AND undergoing CE (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTposCE)}") 
-    print(f"Number of systems with orbital period < 70 days AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTnegCE)}") 
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND undergoing CE (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTposCE)}") 
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTnegCE)}") 
+    calc.print_system_population_counts(
+        start_time, SP, (MASKMTinSP, MASKFIRSTMT), (MASKSPBH1, MASKPREMTBH1),
+        (MASKSPBH2, MASKPREMTBH2), (MASKSPunb, MASKSPdco, MASKSPmrgr), printer=print)
+    calc.print_mass_transfer_phase_counts(
+        'pre', MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTORBPER,
+        MASKPREMTSEARCHABILITY, MASKPREMTposCE, MASKPREMTnegCE, printer=print)
+    calc.print_mass_transfer_phase_counts(
+        'pst', MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTnonBH, MASKPSTMTSEMAJ, MASKPSTMTORBPER,
+        MASKPSTMTSEARCHABILITY, MASKPSTMTposCE, MASKPSTMTnegCE, printer=print)
     print(f"Total MT events:  {np.sum(MT['EVENTSMT'])}") 
-    print(f"Number of primary HeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 10 ])}") 
-    print(f"Number of primary COWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 11 ])}") 
-    print(f"Number of primary ONeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 12 ])}") 
-    print(f"Number of primary HeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 10 ])}") 
-    print(f"Number of primary COWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 11 ])}") 
-    print(f"Number of primary ONeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 12 ])}") 
-    print(f"Number of secondary HeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 10 ])}") 
-    print(f"Number of secondary COWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 11 ])}") 
-    print(f"Number of secondary ONeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 12 ])}") 
-    print(f"Number of secondary HeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 10 ])}") 
-    print(f"Number of secondary COWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 11 ])}") 
-    print(f"Number of secondary ONeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 12 ])}")
+    calc.print_white_dwarf_counts(MT, printer=print)
 
-    print(f"Number of BH-MS binaries (pre MT): {np.sum(MASKPREMTBHMS1)}") 
-    print(f"Number of MS-BH binaries (pre MT): {np.sum(MASKPREMTBHMS2)}")
-    print(f"Number of BH-MS binaries (pst MT):  {np.sum(MASKPSTMTBHMS1)}") 
-    print(f"Number of MS-BH binaries (pst MT):  {np.sum(MASKPSTMTBHMS2)}") 
-    print(f"Number of BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTBHMS1*MASKLASTMT)}") 
-    print(f"Number of MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTBHMS2*MASKLASTMT)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTBHMS1)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTBHMS2)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS1)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS2)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS1*MASKLASTMT)}") 
-    print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS2*MASKLASTMT)}")
-    print(f"Number of systems with orbital period < 70 days BH-MS binaries (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTBHMS1)}")
-    print(f"Number of systems with orbital period < 70 days MS-BH binaries (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTBHMS2)}")
-    print(f"Number of systems with orbital period < 70 days BH-MS binaries (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS1)}")
-    print(f"Number of systems with orbital period < 70 days MS-BH binaries (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS2)}")
-    print(f"Number of systems with orbital period < 70 days BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS1*MASKLASTMT)}")
-    print(f"Number of systems with orbital period < 70 days MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS2*MASKLASTMT)}")
-    print(f"Number of systems with orbital period < 30 days BH-MS binaries (pst MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS1)}")
-    print(f"Number of systems with orbital period < 30 days MS-BH binaries (pst MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS2)}")
-    print(f"Number of systems with orbital period < 30 days BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS1*MASKLASTMT)}")
-    print(f"Number of systems with orbital period < 30 days MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS2*MASKLASTMT)}")
-    print(f"Number of systems with semimajor axis < 0.4 AU BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS1)}")
-    print(f"Number of systems with semimajor axis < 0.4 AU MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS2)}")
-    print(f"Number of systems with semimajor axis < 0.4 AU BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS1*MASKLASTMT)}")
-    print(f"Number of systems with semimajor axis < 0.4 AU MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS2*MASKLASTMT)}")
+    calc.print_black_hole_main_sequence_counts(
+        MASKPREMTBHMS1, MASKPREMTBHMS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2, MASKLASTMT, printer=print)
+    calc.print_black_hole_main_sequence_cut_counts(
+        'semimajor axis < 3.0 AU', MASKPREMTSEMAJ, MASKPSTMTSEMAJ,
+        (MASKPREMTBHMS1, MASKPREMTBHMS2), (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+    calc.print_black_hole_main_sequence_cut_counts(
+        'orbital period < 70 days', MASKPREMTORBPER, MASKPSTMTORBPER,
+        (MASKPREMTBHMS1, MASKPREMTBHMS2), (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+    calc.print_black_hole_main_sequence_cut_counts(
+        'orbital period < 30 days', None, MASKPSTMTORBPER_masuda,
+        None, (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+    calc.print_black_hole_main_sequence_cut_counts(
+        'semimajor axis < 0.4 AU', None, MASKPSTMTSEMAJ_masuda,
+        None, (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
 
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTBHMS1)}")
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTBHMS2)}")
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS1)}")
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS2)}")
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS1*MASKLASTMT)}")
-    print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS2*MASKLASTMT)}")
+    calc.print_black_hole_main_sequence_cut_counts(
+        'orbital inclination (COSI) <  np.cos(np.deg2rad(89.99))', MASKPREMTSEARCHABILITY,
+        MASKPSTMTSEARCHABILITY, (MASKPREMTBHMS1, MASKPREMTBHMS2),
+        (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
 
-    SP_mask_hdu = fits.BinTableHDU(Table(data=[MASKSPBH1,MASKSPBH2, MASKSPunb,MASKSPdco,MASKSPmrgr,MASKMTinSP, ORBITALPERIODSP], 
-                                        names=["MASKSPBH1","MASKSPBH2", "MASKSPunb","MASKSPdco","MASKSPmrgr","MASKMTinSP", "ORBITALPERIODSP"]))
-    MT_mask_hdu = fits.BinTableHDU(Table(data=[MASKPREMTBH1,MASKPREMTBH2,MASKPREMTBHNS1,MASKPREMTBHNS2,MASKPREMTBHMS1,MASKPREMTBHMS2,
-                                                MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTnegCE, MASKPREMTposCE,MASKFIRSTMT,
-                                                MASKPSTMTBH1,MASKPSTMTBH2,MASKPSTMTBHNS1,MASKPSTMTBHNS2,MASKPSTMTBHMS1,MASKPSTMTBHMS2,
-                                                MASKPSTMTnonBH, MASKPSTMTSEMAJ,
-                                                MASKPSTMTnegCE, MASKPSTMTposCE, MASKLASTMT, MASKTYPECHANGE1, MASKTYPECHANGE2,
-                                                ORBITALPERIODPREMT,ORBITALPERIODPSTMT, MASKPREMTORBPER, COSIPREMT,MASKPSTMTORBPER, COSIPSTMT,
-                                                MASKPREMTSEARCHABILITY, MASKPSTMTSEARCHABILITY, CEAFTERMT, MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda,
-                                                MASKPREMTORBPER_masuda, MASKPSTMTORBPER_masuda], 
-                                        names=["MASKPREMTBH1","MASKPREMTBH2","MASKPREMTBHNS1","MASKPREMTBHNS2","MASKPREMTBHMS1","MASKPREMTBHMS2",
-                                                "MASKPREMTnonBH", "MASKPREMTSEMAJ", "MASKPREMTnegCE", "MASKPREMTposCE","MASKFIRSTMT",
-                                                "MASKPSTMTBH1","MASKPSTMTBH2","MASKPSTMTBHNS1","MASKPSTMTBHNS2", "MASKPSTMTBHMS1","MASKPSTMTBHMS2", 
-                                                "MASKPSTMTnonBH", "MASKPSTMTSEMAJ",
-                                                "MASKPSTMTnegCE", "MASKPSTMTposCE", "MASKLASTMT", "MASKTYPECHANGE1", "MASKTYPECHANGE2",
-                                                "ORBITALPERIODPREMT", "ORBITALPERIODPSTMT","MASKPREMTORBPER", "COSIPREMT", "MASKPSTMTORBPER", "COSIPSTMT",
-                                                "MASKPREMTSEARCHABILITY", "MASKPSTMTSEARCHABILITY","CEAFTERMT", "MASKPREMTSEMAJ_masuda", "MASKPSTMTSEMAJ_masuda",
-                                                "MASKPREMTORBPER_masuda", "MASKPSTMTORBPER_masuda"]))
+    SP_mask_hdu, MT_mask_hdu = build_mask_hdus(
+        [MASKSPBH1, MASKSPBH2, MASKSPunb, MASKSPdco, MASKSPmrgr, MASKMTinSP, ORBITALPERIODSP],
+        [MASKPREMTBH1, MASKPREMTBH2, MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTBHMS1, MASKPREMTBHMS2,
+         MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTnegCE, MASKPREMTposCE, MASKFIRSTMT,
+         MASKPSTMTBH1, MASKPSTMTBH2, MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2,
+         MASKPSTMTnonBH, MASKPSTMTSEMAJ, MASKPSTMTnegCE, MASKPSTMTposCE, MASKLASTMT, MASKTYPECHANGE1, MASKTYPECHANGE2,
+         ORBITALPERIODPREMT, ORBITALPERIODPSTMT, MASKPREMTORBPER, COSIPREMT, MASKPSTMTORBPER, COSIPSTMT,
+         MASKPREMTSEARCHABILITY, MASKPSTMTSEARCHABILITY, CEAFTERMT, MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda,
+         MASKPREMTORBPER_masuda, MASKPSTMTORBPER_masuda])
     hdu.append(SP_mask_hdu)
     hdu.append(MT_mask_hdu)
     hdu.close()
@@ -371,6 +242,6 @@ def create_data_masks(mode):
 
     e = datetime.now()
     # Displays Time
-    current_time = e.strftime("%d%m%y") + "_" + e.strftime('%H%M')
+    current_time = utils.processing_time_label(e)
     duration = e - s
     print(" \n Finish time :", current_time)

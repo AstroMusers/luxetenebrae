@@ -12,8 +12,6 @@ import matplotlib.pyplot as plt  # for plotting
 import matplotlib
 from astropy.io import fits
 from astropy.table import Table
-from astropy import constants as const
-from astropy import units as u
 from src.Utils import calculations as calc   # functions from calculations.py
 from src.Utils import utils as utils      # functions from utils.py
 
@@ -54,7 +52,7 @@ logging.info(f'Script {script_name} started')
 s = dt.datetime.now()
 starttime = t.ctime(t.time())
 start = t.process_time()
-start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+start_time = utils.processing_time_label(s)
 print("Start time :", start_time)
 
 out = [f for f in os.listdir(pathToFiles) if "stage_02DE_outputs" in f]
@@ -82,7 +80,7 @@ for f in out:
 # Keeps corresponding numerical values. 
 # SPs
 c = dt.datetime.now()
-current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+current_time = utils.processing_time_label(c)
 
 i = 0
 
@@ -102,12 +100,12 @@ for Data, Data_SP in zip(detailed_output, SP_output):
     print('seed', seed)
     stellar_type_1 = Data['Stellar_Type_1']
     stellar_type_2 = Data['Stellar_Type_2']
-    radius_1 = (Data['Radius(1)']*const.R_sun).to(u.au).value
-    radius_2 = (Data['Radius(2)']*const.R_sun).to(u.au).value
+    radius_1 = utils.solar_radii_to_au(Data['Radius(1)'])
+    radius_2 = utils.solar_radii_to_au(Data['Radius(2)'])
     time = Data['Time']
     semimajoraxis = Data['SemiMajorAxis']
-    roche_lobe_1 = (Data['RocheLobe(1)']*const.R_sun).to(u.au).value
-    roche_lobe_2 = (Data['RocheLobe(2)']*const.R_sun).to(u.au).value
+    roche_lobe_1 = utils.solar_radii_to_au(Data['RocheLobe(1)'])
+    roche_lobe_2 = utils.solar_radii_to_au(Data['RocheLobe(2)'])
     mass_1 = Data['Mass(1)']
     mass_2 = Data['Mass(2)']
     mass_zams_1 = Data['Mass@ZAMS(1)']
@@ -119,7 +117,7 @@ for Data, Data_SP in zip(detailed_output, SP_output):
 
     merger = Data_SP['Merger']
 
-    mask = np.array([utils.is_ms_bh_pair(st1, st2) for st1, st2 in zip(stellar_type_1, stellar_type_2)])
+    mask = utils.ms_bh_pair_mask(stellar_type_1, stellar_type_2)
     # print(f"Number of MS + BH states in this system: {np.sum(mask)}")
 
     merger_flag_manual = False
@@ -229,6 +227,6 @@ print(f'Number of systems with BH-MS final state:{len(bhms_final_systems)}')
 print(f'Number of systems with BH-BH final state:{len(bhbh_final_systems)}')
 e = dt.datetime.now()
 # Displays Time
-current_time = e.strftime("%d%m%y") + "_" + e.strftime('%H%M')
+current_time = utils.processing_time_label(e)
 duration = e - s
 print(" \n Finish time :", current_time)

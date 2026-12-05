@@ -53,7 +53,7 @@ def purge_nonbh_systems(mode):
     s = dt.datetime.now()
     starttime = t.ctime(t.time())
     start = t.process_time()
-    start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+    start_time = utils.processing_time_label(s)
     print("Start time :", start_time)
 
     # Choose an output hdf5 file to work with
@@ -119,7 +119,7 @@ def purge_nonbh_systems(mode):
                 continue
 
             # Check if there are any MS + BH pairs in the system
-            mask = np.array([utils.is_ms_bh_pair(st1, st2) for st1, st2 in zip(stellar_type_1, stellar_type_2)])
+            mask = utils.ms_bh_pair_mask(stellar_type_1, stellar_type_2)
             print(f"Number of MS + BH states in this system: {np.sum(mask)}")
             if np.sum(mask) == 0:
                 print(f"No BH-MS states occur in this batch, deleting {Data.filename}")
@@ -128,7 +128,7 @@ def purge_nonbh_systems(mode):
                 continue
 
             # Check if there are any Bh + BH pairs in the system
-            mask_bh = np.array([utils.is_bh_bh_pair(st1, st2) for st1, st2 in zip(stellar_type_1, stellar_type_2)])
+            mask_bh = utils.bh_bh_pair_mask(stellar_type_1, stellar_type_2)
             print(f"Number of BH + BH states in this system: {np.sum(mask_bh)}")
             if np.sum(mask_bh) > 0:
                 print(f"System {seed[0]} has BH + BH pairs, keeping it.")

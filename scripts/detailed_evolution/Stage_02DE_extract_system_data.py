@@ -11,8 +11,6 @@ import h5py as h5                # for reading the COMPAS data
 import matplotlib.pyplot as plt  # for plotting
 import matplotlib
 from src.Utils import utils as utils      # functions from utils.py
-import astropy.units as u
-from astropy import constants as const
 # Import COMPAS specific scripts
 import astropy.io.fits as fits
 from astropy.table import Table
@@ -55,7 +53,7 @@ def extract_system_data(mode):
     s = dt.datetime.now()
     starttime = t.ctime(t.time())
     start = t.process_time()
-    start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+    start_time = utils.processing_time_label(s)
     print("Start time :", start_time)
 
 
@@ -84,7 +82,7 @@ def extract_system_data(mode):
     # Keeps corresponding numerical values. 
     # SPs
     c = dt.datetime.now()
-    current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+    current_time = utils.processing_time_label(c)
 
     i = 0
     j = 0
@@ -125,7 +123,7 @@ def extract_system_data(mode):
         radius_1 = Data['Radius(1)'][()]
         radius_2 = Data['Radius(2)'][()]
         time = Data['Time'][()]
-        semimajoraxis = (Data['SemiMajorAxis'][()]*const.R_sun).to(u.au).value
+        semimajoraxis = utils.solar_radii_to_au(Data['SemiMajorAxis'][()])
         roche_lobe_1 = Data['RocheLobe(1)'][()]
         roche_lobe_2 = Data['RocheLobe(2)'][()]
         mass_1 = Data['Mass(1)'][()]
@@ -261,7 +259,7 @@ def extract_system_data(mode):
     print(f"Total number of systems without CE data: {k}")
     e = dt.datetime.now()
     # Displays Time
-    current_time = e.strftime("%d%m%y") + "_" + e.strftime('%H%M')
+    current_time = utils.processing_time_label(e)
     duration = e - s
     print(" \n Finish time :", current_time)
 

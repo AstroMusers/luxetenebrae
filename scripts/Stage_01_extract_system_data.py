@@ -12,8 +12,6 @@ import matplotlib.pyplot as plt  # for plotting
 import matplotlib
 from astropy.io import fits
 from astropy.table import Table
-from astropy import constants as const
-from astropy import units as u
 from src.Utils import utils as utils
 
 def extract_system_data(mode):
@@ -51,7 +49,7 @@ def extract_system_data(mode):
     s = dt.datetime.now()
     starttime = t.ctime(t.time())
     start = t.process_time()
-    start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+    start_time = utils.processing_time_label(s)
     print("Start time :", start_time)
 
     # Choose an output hdf5 file to work with
@@ -143,7 +141,7 @@ def extract_system_data(mode):
     for Data in data_outputs:
 
         c = dt.datetime.now()
-        current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+        current_time = utils.processing_time_label(c)
 
         SP = Data['BSE_System_Parameters']
         # print(SP.keys())
@@ -213,8 +211,8 @@ def extract_system_data(mode):
         eccentricitypreMT = MT['Eccentricity<MT'][()]
         eccentricitypstMT = MT['Eccentricity>MT'][()]
 
-        semimajorAxispreMT = (semimajorAxispreMT*const.R_sun).to(u.au).value
-        semimajorAxispstMT = (semimajorAxispstMT*const.R_sun).to(u.au).value
+        semimajorAxispreMT = utils.solar_radii_to_au(semimajorAxispreMT)
+        semimajorAxispstMT = utils.solar_radii_to_au(semimajorAxispstMT)
 
 
         timepreMT = MT['Time<MT'][()]
@@ -284,8 +282,8 @@ def extract_system_data(mode):
         semimajorAxispreCE = CE['SemiMajorAxis<CE'][()] # in R_sun
         semimajorAxispstCE = CE['SemiMajorAxis>CE'][()]
 
-        semimajorAxispreCE = (semimajorAxispreCE*const.R_sun).to(u.au).value
-        semimajorAxispstCE = (semimajorAxispstCE*const.R_sun).to(u.au).value
+        semimajorAxispreCE = utils.solar_radii_to_au(semimajorAxispreCE)
+        semimajorAxispstCE = utils.solar_radii_to_au(semimajorAxispstCE)
 
         timeCE = CE['Time'][()]
         circulartizationTime = CE['Tau_Circ'][()]
@@ -318,7 +316,7 @@ def extract_system_data(mode):
 
 
         c = dt.datetime.now()
-        current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+        current_time = utils.processing_time_label(c)
         print("Batch " + str(i) +  " end time :", current_time)
         i = i+1
     Data.close()
@@ -356,6 +354,6 @@ def extract_system_data(mode):
 
     e = dt.datetime.now()
     # Displays Time
-    current_time = e.strftime("%d%m%y") + "_" + e.strftime('%H%M')
+    current_time = utils.processing_time_label(e)
     duration = e - s
     print(" \n Finish time :", current_time)

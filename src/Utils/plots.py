@@ -1,6 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FormatStrFormatter, FuncFormatter
+from tdpy.plotting import decimal_exponent
 
 def set_plot_style():
     """
@@ -22,7 +23,7 @@ def set_plot_style():
 def two_sig_figs(val, pos=None):
     if val == 0:
         return "0"
-    exponent = int(np.floor(np.log10(abs(val))))
+    exponent = decimal_exponent(val)
     coeff = round(val / 10**exponent, 1)
     return r"${} \times 10^{{{}}}$".format(coeff, exponent)
 

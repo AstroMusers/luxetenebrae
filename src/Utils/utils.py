@@ -5,11 +5,29 @@ import logging
 import re
 import sys, os
 
+def processing_time_label(instant):
+    """Format the existing processing date and time labels."""
+    return instant.strftime("%d%m%y") + "_" + instant.strftime('%H%M')
+
+def solar_radii_to_au(values):
+    """Convert values in solar radii to numerical values in AU."""
+    return (values * const.R_sun).to(u.au).value
+
 def is_ms_bh_pair(st1, st2):
     return ((st1 <= 9 and st2 == 14) or (st2 <= 9 and st1 == 14))
 
 def is_bh_bh_pair(st1, st2):
     return (st1 == 14 and st2 == 14)
+
+def stellar_pair_values(stellar_type_1, stellar_type_2, classifier):
+    """Apply a classifier to zipped stellar types using NumPy's inferred dtype."""
+    return np.array([classifier(first, second) for first, second in zip(stellar_type_1, stellar_type_2)])
+
+def ms_bh_pair_mask(stellar_type_1, stellar_type_2):
+    return stellar_pair_values(stellar_type_1, stellar_type_2, lambda first, second: is_ms_bh_pair(first, second))
+
+def bh_bh_pair_mask(stellar_type_1, stellar_type_2):
+    return stellar_pair_values(stellar_type_1, stellar_type_2, lambda first, second: is_bh_bh_pair(first, second))
 
 def check_merger_MT_hist(mt_history):
     return (mt_history[-1] == 6)
@@ -26,60 +44,29 @@ def which_bh(stellar_type_1, stellar_type_2):
     elif stellar_type_2 == 14:
         return 0
     
+def stellar_type_change_masks(pre_primary, post_primary, pre_secondary, post_secondary):
+    """Return component-wise stellar-type change masks."""
+    primary = np.zeros(len(pre_primary), dtype='bool')
+    secondary = np.zeros(len(pre_secondary), dtype='bool')
+    for index in range(len(pre_primary)):
+        if pre_primary[index] == post_primary[index]:
+            primary[index] = False
+        else:
+            primary[index] = True
+    for index in range(len(pre_secondary)):
+        if pre_secondary[index] == post_secondary[index]:
+            secondary[index] = False
+        else:
+            secondary[index] = True
+    return primary, secondary
+
+
 def type_change_MT(preMT1, pstMT1, preMT2, pstMT2, start_time):
-    maskchangeMT1 = np.zeros(len(preMT1), dtype='bool')
-    maskchangeMT2 = np.zeros(len(preMT2), dtype='bool')
+    return stellar_type_change_masks(preMT1, pstMT1, preMT2, pstMT2)
 
-    #print(f"Run : {start_time}")
-
-    for i in range(0, len(preMT1)):
-        if (preMT1[i] == pstMT1[i]):
-            maskchangeMT1[i] = False
-            ##print(f'StellarType(1)<MT : {preMT1[i]}, StellarType(1)>MT : {pstMT1[i]} --> No change in stellar type during mass transfer event, maskchangeMT1[ {i} = {maskchangeMT1[i]}')
-
-        else:
-            maskchangeMT1[i] = True
-            #print(f'StellarType(1)<MT : {preMT1[i]}, StellarType(1)>MT : {pstMT1[i]} --> Change in stellar type during mass transfer event, maskchangeMT1[ {i} = {maskchangeMT1[i]}')
-
-    #print(f"Run : {start_time}")
-
-    for i in range(0, len(preMT2)):
-        if (preMT2[i] == pstMT2[i]):
-            maskchangeMT2[i] = False
-            ##print(f'StellarType(2)<MT : {preMT2[i]}, StellarType(2)>MT : {pstMT2[i]} --> No change in stellar type during mass transfer event, maskchangeMT1[ {i} = {maskchangeMT2[i]}')
-
-        else:
-            maskchangeMT2[i] = True
-            #print(f'StellarType(2)<MT : {preMT2[i]}, StellarType(2)>MT : {pstMT2[i]} --> Change in stellar type during mass transfer event, maskchangeMT1[ {i} = {maskchangeMT2[i]}')
-
-
-    return maskchangeMT1, maskchangeMT2
 
 def type_change_CE(preCE1, pstCE1, preCE2, pstCE2, start_time):
-    maskchangeCE1 = np.zeros(len(preCE1), dtype='bool')
-    maskchangeCE2 = np.zeros(len(preCE2), dtype='bool')
-
-    for i in range(0, len(preCE1)):
-        if (preCE1[i] == pstCE1[i]):
-            maskchangeCE1[i] = False
-            ##print(f'StellarType(1)<CE : {preCE1[i]}, StellarType(1)>CE : {pstCE1[i]} --> No change in stellar type during mass transfer event, maskchangeCE1[ {i} = {maskchangeCE1[i]}')
-
-        else:
-            maskchangeCE1[i] = True
-            #print(f'StellarType(1)<CE : {preCE1[i]}, StellarType(1)>CE : {pstCE1[i]} --> Change in stellar type during mass transfer event, maskchangeCE1[ {i} = {maskchangeCE1[i]}')
-
-    #print(f"Run : {start_time}")
-
-    for i in range(0, len(preCE2)):
-        if (preCE2[i] == pstCE2[i]):
-            maskchangeCE2[i] = False
-            ##print(f'StellarType(2)<CE : {preCE2[i]}, StellarType(2)>CE : {pstCE2[i]}, --> No change in stellar type during mass transfer event, maskchangeCE1[ {i} = {maskchangeCE2[i]}')
-
-        else:
-            maskchangeCE2[i] = True
-            #print(f'StellarType(2)<CE : {preCE2[i]}, StellarType(2)>CE : {pstCE2[i]} --> Change in stellar type during mass transfer event, maskchangeCE1[ {i} = {maskchangeCE2[i]}')
-
-    return maskchangeCE1, maskchangeCE2
+    return stellar_type_change_masks(preCE1, pstCE1, preCE2, pstCE2)
 
 
 def find_last_mt(MTs):
@@ -149,8 +136,8 @@ def extract_masked_systems_by_seed(Data, survivors):
     eccentricitypreMT = MT['Eccentricity<MT'][()]
     eccentricitypstMT = MT['Eccentricity>MT'][()]
 
-    semimajorAxispreMT = (semimajorAxispreMT*const.R_sun).to(u.au).value
-    semimajorAxispstMT = (semimajorAxispstMT*const.R_sun).to(u.au).value
+    semimajorAxispreMT = solar_radii_to_au(semimajorAxispreMT)
+    semimajorAxispstMT = solar_radii_to_au(semimajorAxispstMT)
 
     timepreMT = MT['Time<MT'][()]
     timepstMT = MT['Time>MT'][()]
@@ -180,8 +167,8 @@ def extract_masked_systems_by_seed(Data, survivors):
     semimajorAxispreCE = CE['SemiMajorAxis<CE'][()] # in R_sun
     semimajorAxispstCE = CE['SemiMajorAxis>CE'][()]
 
-    semimajorAxispreCE = (semimajorAxispreCE*const.R_sun).to(u.au).value
-    semimajorAxispstCE = (semimajorAxispstCE*const.R_sun).to(u.au).value
+    semimajorAxispreCE = solar_radii_to_au(semimajorAxispreCE)
+    semimajorAxispstCE = solar_radii_to_au(semimajorAxispstCE)
 
     timeCE = CE['Time'][()]
     circularizationTime = CE['Tau_Circ'][()]

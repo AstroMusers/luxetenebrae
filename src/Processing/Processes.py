@@ -11,13 +11,30 @@ import h5py as h5                # for reading the COMPAS data
 import matplotlib.pyplot as plt  # for plotting
 import matplotlib
 from src.Utils import utils as utils      # functions from utils.py
-import astropy.units as u
-from astropy import constants as const
+from src.Utils.utils import processing_time_label as _processing_time_label
 # Import COMPAS specific scripts
 import astropy.io.fits as fits
 from astropy.table import Table
 from src.Systems.Populations.BinaryStarPopulation import BinarySystemEvolution
 import src.Utils.calculations as calc
+from src.Processing.mask_tables import build_mask_hdus
+
+
+def _start_processing_log(logger, log_filename, message):
+    print(f'Writing to {log_filename}...')
+    fh = logging.FileHandler(log_filename, mode='w')
+    fh.setLevel(logging.INFO)
+    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    fh.setFormatter(formatter)
+    if not any(isinstance(handler, logging.FileHandler) and handler.baseFilename == fh.baseFilename
+               for handler in logger.handlers):
+        logger.addHandler(fh)
+    logger.propagate = False
+    sys.stdout = utils.StreamToLogger(logger, logging.INFO)
+    sys.stderr = utils.StreamToLogger(logger, logging.ERROR)
+    logger.info(message)
+    return fh
+
 
 class Process:
     """Class to process the COMPAS output data, including purging non-BH systems and extracting system data."""
@@ -43,19 +60,7 @@ class Process:
         if with_logging:
             os.makedirs(self.bse.pathToLogs, exist_ok=True)
             log_filename = os.path.join(self.bse.pathToLogs, f"purge_{now.strftime('%Y%m%d_%H%M%S')}.log")
-            fh = logging.FileHandler(log_filename, mode='w')
-            fh.setLevel(logging.INFO)
-            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-            fh.setFormatter(formatter)
-            # Prevent duplicate handlers if method called multiple times
-            if not any(isinstance(h, logging.FileHandler) and h.baseFilename == fh.baseFilename for h in logger.handlers):
-                logger.addHandler(fh)
-            logger.propagate = False  # keep logs out of root logger
-
-            # Optional: redirect prints to logger (comment out in Jupyter if undesired)
-            sys.stdout = utils.StreamToLogger(logger, logging.INFO)
-            sys.stderr = utils.StreamToLogger(logger, logging.ERROR)
-            logger.info('Script purge started')
+            fh = _start_processing_log(logger, log_filename, 'Script purge started')
 
         # Import COMPAS specific scripts
 
@@ -65,7 +70,7 @@ class Process:
 
 
         s = dt.datetime.now()
-        start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+        start_time = _processing_time_label(s)
         print("Start time :", start_time)
         n_systems = len(self.bse.data_outputs)
         print(f"Total number of systems to process: {n_systems}")
@@ -108,7 +113,7 @@ class Process:
                     continue
 
                 # Check if there are any MS + BH pairs in the system
-                mask = np.array([utils.is_ms_bh_pair(st1, st2) for st1, st2 in zip(stellar_type_1, stellar_type_2)])
+                mask = utils.ms_bh_pair_mask(stellar_type_1, stellar_type_2)
                 print(f"Number of MS + BH states in this system: {np.sum(mask)}")
                 if np.sum(mask) == 0:
                     if delete_after_purge:
@@ -120,7 +125,7 @@ class Process:
                     continue
 
                 # Check if there are any Bh + BH pairs in the system
-                mask_bh = np.array([utils.is_bh_bh_pair(st1, st2) for st1, st2 in zip(stellar_type_1, stellar_type_2)])
+                mask_bh = utils.bh_bh_pair_mask(stellar_type_1, stellar_type_2)
                 print(f"Number of BH + BH states in this system: {np.sum(mask_bh)}")
                 if np.sum(mask_bh) > 0:
                     print(f"System {seed[0]} has BH + BH pairs, keeping it.")
@@ -174,19 +179,7 @@ class Process:
         if with_logging:
             os.makedirs(self.bse.pathToLogs, exist_ok=True)
             log_filename = os.path.join(self.bse.pathToLogs, f"extract_detailed_system_data_{start_time.strftime('%Y%m%d_%H%M%S')}.log")
-            fh = logging.FileHandler(log_filename, mode='w')
-            fh.setLevel(logging.INFO)
-            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-            fh.setFormatter(formatter)
-            # Prevent duplicate handlers if method called multiple times
-            if not any(isinstance(h, logging.FileHandler) and h.baseFilename == fh.baseFilename for h in logger.handlers):
-                logger.addHandler(fh)
-            logger.propagate = False  # keep logs out of root logger
-
-            # Optional: redirect prints to logger (comment out in Jupyter if undesired)
-            sys.stdout = utils.StreamToLogger(logger, logging.INFO)
-            sys.stderr = utils.StreamToLogger(logger, logging.ERROR)
-            logger.info('data extraction started')
+            fh = _start_processing_log(logger, log_filename, 'data extraction started')
 
         # Check required output data exists
         # if 'Purged' in process_from:
@@ -198,7 +191,7 @@ class Process:
 
         base_data = self.bse.data_outputs
         
-        start_time_str = start_time.strftime("%d%m%y") + "_" + start_time.strftime('%H%M')
+        start_time_str = _processing_time_label(start_time)
         print("Start time :", start_time_str)
         n_systems = len(detailed_data)
         print(f"Total number of systems to process: {n_systems}")
@@ -244,7 +237,7 @@ class Process:
             radius_1 = Data['Radius(1)'][()]
             radius_2 = Data['Radius(2)'][()]
             time = Data['Time'][()]
-            semimajoraxis = (Data['SemiMajorAxis'][()]*const.R_sun).to(u.au).value
+            semimajoraxis = utils.solar_radii_to_au(Data['SemiMajorAxis'][()])
             roche_lobe_1 = Data['RocheLobe(1)'][()]
             roche_lobe_2 = Data['RocheLobe(2)'][()]
             mass_1 = Data['Mass(1)'][()]
@@ -381,7 +374,7 @@ class Process:
         print(f"Total number of systems without CE data: {k}")
         end_time = dt.datetime.now()
         # Displays Time
-        end_time_str = end_time.strftime("%d%m%y") + "_" + end_time.strftime('%H%M')
+        end_time_str = _processing_time_label(end_time)
         duration = end_time.timestamp() - start_time.timestamp()
         print(" \n Finish time :", end_time_str, f"Duration: {duration}")
 
@@ -410,19 +403,7 @@ class Process:
         if with_logging:
             os.makedirs(self.bse.pathToLogs, exist_ok=True)
             log_filename = os.path.join(self.bse.pathToLogs, f"extract_base_system_data_{start_time.strftime('%Y%m%d_%H%M%S')}.log")
-            fh = logging.FileHandler(log_filename, mode='w')
-            fh.setLevel(logging.INFO)
-            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-            fh.setFormatter(formatter)
-            # Prevent duplicate handlers if method called multiple times
-            if not any(isinstance(h, logging.FileHandler) and h.baseFilename == fh.baseFilename for h in logger.handlers):
-                logger.addHandler(fh)
-            logger.propagate = False  # keep logs out of root logger
-
-            # Optional: redirect prints to logger (comment out in Jupyter if undesired)
-            sys.stdout = utils.StreamToLogger(logger, logging.INFO)
-            sys.stderr = utils.StreamToLogger(logger, logging.ERROR)
-            logger.info('data extraction started')
+            fh = _start_processing_log(logger, log_filename, 'data extraction started')
 
         base_data = self.bse.data_outputs
 
@@ -502,7 +483,7 @@ class Process:
         for Data in base_data:
 
             c = dt.datetime.now()
-            current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+            current_time = _processing_time_label(c)
 
             SP = Data['BSE_System_Parameters']
             # print(SP.keys())
@@ -572,8 +553,8 @@ class Process:
             eccentricitypreMT = MT['Eccentricity<MT'][()]
             eccentricitypstMT = MT['Eccentricity>MT'][()]
 
-            semimajorAxispreMT = (semimajorAxispreMT*const.R_sun).to(u.au).value
-            semimajorAxispstMT = (semimajorAxispstMT*const.R_sun).to(u.au).value
+            semimajorAxispreMT = utils.solar_radii_to_au(semimajorAxispreMT)
+            semimajorAxispstMT = utils.solar_radii_to_au(semimajorAxispstMT)
 
 
             timepreMT = MT['Time<MT'][()]
@@ -643,8 +624,8 @@ class Process:
             semimajorAxispreCE = CE['SemiMajorAxis<CE'][()] # in R_sun
             semimajorAxispstCE = CE['SemiMajorAxis>CE'][()]
 
-            semimajorAxispreCE = (semimajorAxispreCE*const.R_sun).to(u.au).value
-            semimajorAxispstCE = (semimajorAxispstCE*const.R_sun).to(u.au).value
+            semimajorAxispreCE = utils.solar_radii_to_au(semimajorAxispreCE)
+            semimajorAxispstCE = utils.solar_radii_to_au(semimajorAxispstCE)
 
             timeCE = CE['Time'][()]
             circulartizationTime = CE['Tau_Circ'][()]
@@ -677,7 +658,7 @@ class Process:
 
 
             c = dt.datetime.now()
-            current_time = c.strftime("%d%m%y") + "_" + c.strftime('%H%M')
+            current_time = _processing_time_label(c)
             print("Batch " + str(i) +  " end time :", current_time)
             i = i+1
         Data.close()
@@ -715,7 +696,7 @@ class Process:
 
         end_time = dt.datetime.now()
         # Displays Time
-        end_time_str = end_time.strftime("%d%m%y") + "_" + end_time.strftime('%H%M')
+        end_time_str = _processing_time_label(end_time)
         duration = end_time.timestamp() - start_time.timestamp()
         print(" \n Finish time :", end_time_str, f"Duration: {duration}")
 
@@ -738,22 +719,10 @@ class Process:
         if with_logging:
             os.makedirs(self.bse.pathToLogs, exist_ok=True)
             log_filename = os.path.join(self.bse.pathToLogs, f"mask_base_data_{start_time.strftime('%Y%m%d_%H%M%S')}.log")
-            fh = logging.FileHandler(log_filename, mode='w')
-            fh.setLevel(logging.INFO)
-            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-            fh.setFormatter(formatter)
-            # Prevent duplicate handlers if method called multiple times
-            if not any(isinstance(h, logging.FileHandler) and h.baseFilename == fh.baseFilename for h in logger.handlers):
-                logger.addHandler(fh)
-            logger.propagate = False  # keep logs out of root logger
-
-            # Optional: redirect prints to logger (comment out in Jupyter if undesired)
-            sys.stdout = utils.StreamToLogger(logger, logging.INFO)
-            sys.stderr = utils.StreamToLogger(logger, logging.ERROR)
-            logger.info('data extraction started')
+            fh = _start_processing_log(logger, log_filename, 'data extraction started')
 
 
-        start_time_str = start_time.strftime("%d%m%y") + "_" + start_time.strftime('%H%M')
+        start_time_str = _processing_time_label(start_time)
         print("Start time :", start_time_str)
         # Choose an output hdf5 file to work with
 
@@ -761,53 +730,6 @@ class Process:
         hdu_pr = fits.PrimaryHDU()
         hdu_pr.writeto(fit_filename, overwrite=True)
         hdu = fits.open(fit_filename, mode='update')
-
-        # Boolen arrays for MASKing.
-        MASKSPBH1 = np.array([], dtype='bool')
-        MASKSPBH2 = np.array([], dtype='bool')
-
-        MASKPREMT = np.array([], dtype='bool')
-        MASKPSTMT = np.array([], dtype='bool')
-
-        MASKSPunb = np.array([], dtype='bool')
-        MASKSPdco = np.array([], dtype='bool')
-        MASKSPmrgr = np.array([], dtype='bool')
-
-        MASKPREMTBH1 = np.array([], dtype='bool')
-        MASKPSTMTBH1 = np.array([], dtype='bool')
-
-        MASKPREMTBH2 = np.array([], dtype='bool')
-        MASKPSTMTBH2 = np.array([], dtype='bool')
-
-        MASKPREMTinSP = np.array([], dtype='bool')
-        MASKPSTMTinSP = np.array([], dtype='bool')
-
-        MASKPREMTBHNS1 = np.array([], dtype='bool')
-        MASKPSTMTBHNS1 = np.array([], dtype='bool')
-
-        MASKPREMTBHNS2 = np.array([], dtype='bool')
-        MASKPSTMTBHNS2 = np.array([], dtype='bool')
-
-        MASKPREMTnonBH = np.array([], dtype='bool')
-        MASKPSTMTnonBH = np.array([], dtype='bool')
-
-        MASKPREMTSEMAJ = np.array([], dtype='bool')
-        MASKPSTMTSEMAJ = np.array([], dtype='bool')
-
-        MASKPREMTORBPER = np.array([], dtype='bool')
-        MASKPSTMTORBPER = np.array([], dtype='bool')
-
-        MASKPREMTnegCE = np.array([], dtype='bool')
-        MASKPSTMTnegCE = np.array([], dtype='bool')
-
-        MASKPREMTposCE = np.array([], dtype='bool')
-        MASKPSTMTposCE = np.array([], dtype='bool')
-
-        MASKFIRSTMT = np.array([], dtype='bool')
-        MASKLASTMT = np.array([], dtype='bool')
-
-        MASKPREMTSEARCHABILITY = np.array([], dtype='bool')
-        MASKPSTMTSEARCHABILITY = np.array([], dtype='bool')
 
         fits_data = os.path.join(self.bse.pathToFiles, f"processed_base_outputs.fits")
 
@@ -895,12 +817,9 @@ class Process:
         ## may add eccentricity later on
         CEAFTERMT = MT['CEAFTERMT']
 
-        MASKSPBH1 = ((SP['STELLARTYPESP1']  == 14) & (SP['STELLARTYPESP2']  != 14)) 
-        MASKSPBH2 = ((SP['STELLARTYPESP1']  != 14) & (SP['STELLARTYPESP2']  == 14))
-        MASKPREMTBH1 = ((MT['STELLARTYPEPREMT1']  == 14) & (MT['STELLARTYPEPREMT2']  != 14)) 
-        MASKPREMTBH2 = ((MT['STELLARTYPEPREMT1']  != 14) & (MT['STELLARTYPEPREMT2']  == 14))       
-        MASKPSTMTBH1 = ((MT['STELLARTYPEPSTMT1']  == 14) & (MT['STELLARTYPEPSTMT2']  != 14)) 
-        MASKPSTMTBH2 = ((MT['STELLARTYPEPSTMT1']  != 14) & (MT['STELLARTYPEPSTMT2']  == 14))
+        MASKSPBH1, MASKSPBH2 = calc.single_black_hole_masks(SP['STELLARTYPESP1'], SP['STELLARTYPESP2'])
+        MASKPREMTBH1, MASKPREMTBH2 = calc.single_black_hole_masks(MT['STELLARTYPEPREMT1'], MT['STELLARTYPEPREMT2'])
+        MASKPSTMTBH1, MASKPSTMTBH2 = calc.single_black_hole_masks(MT['STELLARTYPEPSTMT1'], MT['STELLARTYPEPSTMT2'])
 
         MASKSPunb = (SP['EVOLUTIONSTATSP'] == 14)
         MASKSPdco = (SP['EVOLUTIONSTATSP'] == 11)
@@ -908,35 +827,19 @@ class Process:
 
         MASKMTinSP =  np.isin(SP['SPs'], MT['MTs'])
 
-        MASKPREMTnonBH = ((MT['STELLARTYPEPREMT1'] != 14) & (MT['STELLARTYPEPREMT2'] != 14)) #none is bh
-        MASKPREMTBHNS1 = ((MT['STELLARTYPEPREMT1'] == 14) & (MT['STELLARTYPEPREMT2'] == 13)) #primary is bh secondary is ns
-        MASKPREMTBHNS2 = ((MT['STELLARTYPEPREMT1'] == 13) & (MT['STELLARTYPEPREMT2'] == 14)) #primary is ns secondary is bh
-        MASKPREMTBHMS1 = ((MT['STELLARTYPEPREMT1'] == 14) & ((MT['STELLARTYPEPREMT2'] == 0)|(MT['STELLARTYPEPREMT2'] == 1))) #primary is bh secondary is MS
-        MASKPREMTBHMS2 = (((MT['STELLARTYPEPREMT1'] == 0)|(MT['STELLARTYPEPREMT1'] == 1)) & (MT['STELLARTYPEPREMT2'] == 14)) #primary is MS secondary is bh
-
-        MASKPSTMTnonBH = ((MT['STELLARTYPEPSTMT1'] != 14) & (MT['STELLARTYPEPSTMT2'] != 14)) #none is bh
-        MASKPSTMTBHNS1 = ((MT['STELLARTYPEPSTMT1'] == 14) & (MT['STELLARTYPEPSTMT2'] == 13)) #primary is bh secondary is ns
-        MASKPSTMTBHNS2 = ((MT['STELLARTYPEPSTMT1'] == 13) & (MT['STELLARTYPEPSTMT2'] == 14)) #primary is ns secondary is bh
-        MASKPSTMTBHMS1 = ((MT['STELLARTYPEPSTMT1'] == 14) & ((MT['STELLARTYPEPSTMT2'] == 0) | (MT['STELLARTYPEPSTMT2'] == 1))) #primary is bh secondary is MS
-        MASKPSTMTBHMS2 = (((MT['STELLARTYPEPSTMT1'] == 0) | (MT['STELLARTYPEPSTMT1'] == 1)) & (MT['STELLARTYPEPSTMT2'] == 14)) #primary is MS secondary is bh
+        MASKPREMTnonBH, MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTBHMS1, MASKPREMTBHMS2 = calc.binary_stellar_type_masks(
+            MT['STELLARTYPEPREMT1'], MT['STELLARTYPEPREMT2'])
+        MASKPSTMTnonBH, MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2 = calc.binary_stellar_type_masks(
+            MT['STELLARTYPEPSTMT1'], MT['STELLARTYPEPSTMT2'])
 
 
-        MASKPREMTSEMAJ = (MT['SEMIMAJORAXISPREMT'] <= 3.0)
-        MASKPSTMTSEMAJ = (MT['SEMIMAJORAXISPSTMT'] <= 3.0)
+        (MASKPREMTSEMAJ, MASKPSTMTSEMAJ, MASKPREMTORBPER, MASKPSTMTORBPER,
+         MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda, MASKPREMTORBPER_masuda,
+         MASKPSTMTORBPER_masuda) = calc.transfer_orbit_masks(
+            MT['SEMIMAJORAXISPREMT'], MT['SEMIMAJORAXISPSTMT'], ORBITALPERIODPREMT, ORBITALPERIODPSTMT)
 
-        MASKPREMTORBPER = (ORBITALPERIODPREMT <= 70)
-        MASKPSTMTORBPER = (ORBITALPERIODPSTMT <= 70)
-
-        MASKPREMTSEMAJ_masuda = (MT['SEMIMAJORAXISPREMT'] <= 0.4)
-        MASKPSTMTSEMAJ_masuda = (MT['SEMIMAJORAXISPSTMT'] <= 0.4)
-
-        MASKPREMTORBPER_masuda = (ORBITALPERIODPREMT <= 30)
-        MASKPSTMTORBPER_masuda = (ORBITALPERIODPSTMT <= 30)
-
-        MASKPREMTnegCE =  np.isin(MT['MTs']*MASKFIRSTMT, CE['CEs'], invert=True)
-        MASKPREMTposCE =  np.isin(MT['MTs']*MASKFIRSTMT, CE['CEs'])
-        MASKPSTMTnegCE =  np.isin(MT['MTs']*MASKLASTMT, CE['CEs'], invert=True)
-        MASKPSTMTposCE =  np.isin(MT['MTs']*MASKLASTMT, CE['CEs'])
+        MASKPREMTnegCE, MASKPREMTposCE, MASKPSTMTnegCE, MASKPSTMTposCE = calc.mass_transfer_ce_masks(
+            MT['MTs'], MASKFIRSTMT, MASKLASTMT, CE['CEs'])
         # print('maskpremtnegce, posce, pstnegce, pstposce ', len(MASKPREMTnegCE),len(MASKPREMTposCE),len(MASKPSTMTnegCE),len(MASKPSTMTposCE))
 
         # arrays_to_save = [MASKPREMTBH1,MASKPREMTBH2,MASKPREMTBHNS1,MASKPREMTBHNS2,
@@ -957,110 +860,47 @@ class Process:
         #     print(len(e))
 
 
-        print(f'Run : {start_time}')
-
-        print(f"Number of systems: {len(SP['MASSZAMSSP1'])}") 
-        print(f"Number of systems forming MT (via SP STATUS): {np.sum(MASKMTinSP)}") 
-        print(f"Number of systems forming MT (via MT mass): {np.sum(MASKFIRSTMT)}")  
-        print(f"Number of primary mass BHs (SP):  {np.sum(MASKSPBH1)}") 
-        print(f"Number of primary mass BHs (MT): {np.sum(MASKPREMTBH1)}")   
-        print(f"Number of secondary mass BHs (SP): {np.sum(MASKSPBH2)}") 
-        print(f"Number of secondary mass BHs (MT): {np.sum(MASKPREMTBH2)}")      
-        print(f"Number of unbound binaries (SP): {np.sum(MASKSPunb)}")  
-        print(f"Number of double compact objects (SP): {np.sum(MASKSPdco)}")   
-        print(f"Number of mergers (SP): {np.sum(MASKSPmrgr)}")
-        print(f"Number of BH-NS binaries (pre MT): {np.sum(MASKPREMTBHNS1)}") 
-        print(f"Number of NS-BH binaries (pre MT): {np.sum(MASKPREMTBHNS2)}") 
-
-        print(f"Number of systems without any BHs (pre MT):  {np.sum(MASKPREMTnonBH)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU (pre MT):  {np.sum(MASKPREMTSEMAJ)}") 
-        print(f"Number of systems undergoing CE (pre MT):  {np.sum(MASKPREMTposCE)}") 
-        print(f"Number of systems not undergoing CE (pre MT):  {np.sum(MASKPREMTnegCE)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU AND undergoing CE (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTposCE)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTnegCE)}") 
-        print(f"Number of systems with orbital period < 70 days AND undergoing CE (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTposCE)}") 
-        print(f"Number of systems with orbital period < 70 days AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTnegCE)}")     
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND undergoing CE (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTposCE)}") 
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND NOT undergoing CE (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTnegCE)}") 
-        print(f"Number of BH-NS binaries (pst MT):  {np.sum(MASKPSTMTBHNS1)}") 
-        print(f"Number of NS-BH binaries (pst MT):  {np.sum(MASKPSTMTBHNS2)}") 
-
-        print(f"Number of systems without any BHs (pst MT):  {np.sum(MASKPSTMTnonBH)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU (pst MT):  {np.sum(MASKPSTMTSEMAJ)}") 
-        print(f"Number of systems undergoing CE (pst MT):  {np.sum(MASKPSTMTposCE)}") 
-        print(f"Number of systems not undergoing CE (pst MT):  {np.sum(MASKPSTMTnegCE)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU AND undergoing CE (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTposCE)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTnegCE)}") 
-        print(f"Number of systems with orbital period < 70 days AND undergoing CE (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTposCE)}") 
-        print(f"Number of systems with orbital period < 70 days AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTnegCE)}") 
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND undergoing CE (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTposCE)}") 
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.9)) AND NOT undergoing CE (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTnegCE)}") 
+        calc.print_system_population_counts(
+            start_time, SP, (MASKMTinSP, MASKFIRSTMT), (MASKSPBH1, MASKPREMTBH1),
+            (MASKSPBH2, MASKPREMTBH2), (MASKSPunb, MASKSPdco, MASKSPmrgr), printer=print)
+        calc.print_mass_transfer_phase_counts(
+            'pre', MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTORBPER,
+            MASKPREMTSEARCHABILITY, MASKPREMTposCE, MASKPREMTnegCE, printer=print)
+        calc.print_mass_transfer_phase_counts(
+            'pst', MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTnonBH, MASKPSTMTSEMAJ, MASKPSTMTORBPER,
+            MASKPSTMTSEARCHABILITY, MASKPSTMTposCE, MASKPSTMTnegCE, printer=print)
         print(f"Total MT events:  {np.sum(MT['EVENTSMT'])}") 
-        print(f"Number of primary HeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 10 ])}") 
-        print(f"Number of primary COWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 11 ])}") 
-        print(f"Number of primary ONeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT1'] == 12 ])}") 
-        print(f"Number of primary HeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 10 ])}") 
-        print(f"Number of primary COWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 11 ])}") 
-        print(f"Number of primary ONeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT1'] == 12 ])}") 
-        print(f"Number of secondary HeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 10 ])}") 
-        print(f"Number of secondary COWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 11 ])}") 
-        print(f"Number of secondary ONeWD (pre MT) :  {np.sum([MT['STELLARTYPEPREMT2'] == 12 ])}") 
-        print(f"Number of secondary HeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 10 ])}") 
-        print(f"Number of secondary COWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 11 ])}") 
-        print(f"Number of secondary ONeWD (pst MT) :  {np.sum([MT['STELLARTYPEPSTMT2'] == 12 ])}")
+        calc.print_white_dwarf_counts(MT, printer=print)
 
-        print(f"Number of BH-MS binaries (pre MT): {np.sum(MASKPREMTBHMS1)}") 
-        print(f"Number of MS-BH binaries (pre MT): {np.sum(MASKPREMTBHMS2)}")
-        print(f"Number of BH-MS binaries (pst MT):  {np.sum(MASKPSTMTBHMS1)}") 
-        print(f"Number of MS-BH binaries (pst MT):  {np.sum(MASKPSTMTBHMS2)}") 
-        print(f"Number of BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTBHMS1*MASKLASTMT)}") 
-        print(f"Number of MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTBHMS2*MASKLASTMT)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTBHMS1)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pre MT):  {np.sum(MASKPREMTSEMAJ*MASKPREMTBHMS2)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS1)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS2)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS1*MASKLASTMT)}") 
-        print(f"Number of systems with semimajor axis < 3.0 AU MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ*MASKPSTMTBHMS2*MASKLASTMT)}")
-        print(f"Number of systems with orbital period < 70 days BH-MS binaries (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTBHMS1)}")
-        print(f"Number of systems with orbital period < 70 days MS-BH binaries (pre MT):  {np.sum(MASKPREMTORBPER*MASKPREMTBHMS2)}")
-        print(f"Number of systems with orbital period < 70 days BH-MS binaries (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS1)}")
-        print(f"Number of systems with orbital period < 70 days MS-BH binaries (pst MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS2)}")
-        print(f"Number of systems with orbital period < 70 days BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS1*MASKLASTMT)}")
-        print(f"Number of systems with orbital period < 70 days MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTORBPER*MASKPSTMTBHMS2*MASKLASTMT)}")
-        print(f"Number of systems with orbital period < 30 days BH-MS binaries (pst MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS1)}")
-        print(f"Number of systems with orbital period < 30 days MS-BH binaries (pst MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS2)}")
-        print(f"Number of systems with orbital period < 30 days BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS1*MASKLASTMT)}")
-        print(f"Number of systems with orbital period < 30 days MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTORBPER_masuda*MASKPSTMTBHMS2*MASKLASTMT)}")
-        print(f"Number of systems with semimajor axis < 0.4 AU BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS1)}")
-        print(f"Number of systems with semimajor axis < 0.4 AU MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS2)}")
-        print(f"Number of systems with semimajor axis < 0.4 AU BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS1*MASKLASTMT)}")
-        print(f"Number of systems with semimajor axis < 0.4 AU MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEMAJ_masuda*MASKPSTMTBHMS2*MASKLASTMT)}")
+        calc.print_black_hole_main_sequence_counts(
+            MASKPREMTBHMS1, MASKPREMTBHMS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2, MASKLASTMT, printer=print)
+        calc.print_black_hole_main_sequence_cut_counts(
+            'semimajor axis < 3.0 AU', MASKPREMTSEMAJ, MASKPSTMTSEMAJ,
+            (MASKPREMTBHMS1, MASKPREMTBHMS2), (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+        calc.print_black_hole_main_sequence_cut_counts(
+            'orbital period < 70 days', MASKPREMTORBPER, MASKPSTMTORBPER,
+            (MASKPREMTBHMS1, MASKPREMTBHMS2), (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+        calc.print_black_hole_main_sequence_cut_counts(
+            'orbital period < 30 days', None, MASKPSTMTORBPER_masuda,
+            None, (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
+        calc.print_black_hole_main_sequence_cut_counts(
+            'semimajor axis < 0.4 AU', None, MASKPSTMTSEMAJ_masuda,
+            None, (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
 
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTBHMS1)}")
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pre MT):  {np.sum(MASKPREMTSEARCHABILITY*MASKPREMTBHMS2)}")
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS1)}")
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pst MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS2)}")
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) BH-MS binaries (pst last MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS1*MASKLASTMT)}")
-        print(f"Number of systems with orbital inclination (COSI) <  np.cos(np.deg2rad(89.99)) MS-BH binaries (pst last MT):  {np.sum(MASKPSTMTSEARCHABILITY*MASKPSTMTBHMS2*MASKLASTMT)}")
+        calc.print_black_hole_main_sequence_cut_counts(
+            'orbital inclination (COSI) <  np.cos(np.deg2rad(89.99))', MASKPREMTSEARCHABILITY,
+            MASKPSTMTSEARCHABILITY, (MASKPREMTBHMS1, MASKPREMTBHMS2),
+            (MASKPSTMTBHMS1, MASKPSTMTBHMS2), MASKLASTMT, printer=print)
 
-        SP_mask_hdu = fits.BinTableHDU(Table(data=[MASKSPBH1,MASKSPBH2, MASKSPunb,MASKSPdco,MASKSPmrgr,MASKMTinSP, ORBITALPERIODSP], 
-                                            names=["MASKSPBH1","MASKSPBH2", "MASKSPunb","MASKSPdco","MASKSPmrgr","MASKMTinSP", "ORBITALPERIODSP"]))
-        MT_mask_hdu = fits.BinTableHDU(Table(data=[MASKPREMTBH1,MASKPREMTBH2,MASKPREMTBHNS1,MASKPREMTBHNS2,MASKPREMTBHMS1,MASKPREMTBHMS2,
-                                                    MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTnegCE, MASKPREMTposCE,MASKFIRSTMT,
-                                                    MASKPSTMTBH1,MASKPSTMTBH2,MASKPSTMTBHNS1,MASKPSTMTBHNS2,MASKPSTMTBHMS1,MASKPSTMTBHMS2,
-                                                    MASKPSTMTnonBH, MASKPSTMTSEMAJ,
-                                                    MASKPSTMTnegCE, MASKPSTMTposCE, MASKLASTMT, MASKTYPECHANGE1, MASKTYPECHANGE2,
-                                                    ORBITALPERIODPREMT,ORBITALPERIODPSTMT, MASKPREMTORBPER, COSIPREMT,MASKPSTMTORBPER, COSIPSTMT,
-                                                    MASKPREMTSEARCHABILITY, MASKPSTMTSEARCHABILITY, CEAFTERMT, MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda,
-                                                    MASKPREMTORBPER_masuda, MASKPSTMTORBPER_masuda], 
-                                            names=["MASKPREMTBH1","MASKPREMTBH2","MASKPREMTBHNS1","MASKPREMTBHNS2","MASKPREMTBHMS1","MASKPREMTBHMS2",
-                                                    "MASKPREMTnonBH", "MASKPREMTSEMAJ", "MASKPREMTnegCE", "MASKPREMTposCE","MASKFIRSTMT",
-                                                    "MASKPSTMTBH1","MASKPSTMTBH2","MASKPSTMTBHNS1","MASKPSTMTBHNS2", "MASKPSTMTBHMS1","MASKPSTMTBHMS2", 
-                                                    "MASKPSTMTnonBH", "MASKPSTMTSEMAJ",
-                                                    "MASKPSTMTnegCE", "MASKPSTMTposCE", "MASKLASTMT", "MASKTYPECHANGE1", "MASKTYPECHANGE2",
-                                                    "ORBITALPERIODPREMT", "ORBITALPERIODPSTMT","MASKPREMTORBPER", "COSIPREMT", "MASKPSTMTORBPER", "COSIPSTMT",
-                                                    "MASKPREMTSEARCHABILITY", "MASKPSTMTSEARCHABILITY","CEAFTERMT", "MASKPREMTSEMAJ_masuda", "MASKPSTMTSEMAJ_masuda",
-                                                    "MASKPREMTORBPER_masuda", "MASKPSTMTORBPER_masuda"]))
+        SP_mask_hdu, MT_mask_hdu = build_mask_hdus(
+            [MASKSPBH1, MASKSPBH2, MASKSPunb, MASKSPdco, MASKSPmrgr, MASKMTinSP, ORBITALPERIODSP],
+            [MASKPREMTBH1, MASKPREMTBH2, MASKPREMTBHNS1, MASKPREMTBHNS2, MASKPREMTBHMS1, MASKPREMTBHMS2,
+             MASKPREMTnonBH, MASKPREMTSEMAJ, MASKPREMTnegCE, MASKPREMTposCE, MASKFIRSTMT,
+             MASKPSTMTBH1, MASKPSTMTBH2, MASKPSTMTBHNS1, MASKPSTMTBHNS2, MASKPSTMTBHMS1, MASKPSTMTBHMS2,
+             MASKPSTMTnonBH, MASKPSTMTSEMAJ, MASKPSTMTnegCE, MASKPSTMTposCE, MASKLASTMT, MASKTYPECHANGE1, MASKTYPECHANGE2,
+             ORBITALPERIODPREMT, ORBITALPERIODPSTMT, MASKPREMTORBPER, COSIPREMT, MASKPSTMTORBPER, COSIPSTMT,
+             MASKPREMTSEARCHABILITY, MASKPSTMTSEARCHABILITY, CEAFTERMT, MASKPREMTSEMAJ_masuda, MASKPSTMTSEMAJ_masuda,
+             MASKPREMTORBPER_masuda, MASKPSTMTORBPER_masuda])
         hdu.append(SP_mask_hdu)
         hdu.append(MT_mask_hdu)
         hdu.close()
@@ -1068,7 +908,7 @@ class Process:
 
         end_time = dt.datetime.now()
         # Displays Time
-        end_time_str = end_time.strftime("%d%m%y") + "_" + end_time.strftime('%H%M')
+        end_time_str = _processing_time_label(end_time)
         duration = end_time.timestamp() - start_time.timestamp()
         print(" \n Finish time :", end_time_str, f"Duration: {duration}")
 

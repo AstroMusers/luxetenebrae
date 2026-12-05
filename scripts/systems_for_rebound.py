@@ -14,9 +14,9 @@ import matplotlib.pyplot as plt  #for plotting
 import matplotlib
 import seaborn as sns
 from astropy.io import fits
-from luxetenebrae import calculations as calc
+from src.Utils import calculations as calc
 from matplotlib.ticker import FuncFormatter, MultipleLocator, ScalarFormatter,LogFormatter, LogLocator
-from luxetenebrae import Utils as Utils      # functions from utils.py
+from src.Utils import utils as Utils      # functions from utils.py
 import datetime as dt
 import logging            # for reading the COMPAS data
 import time as t
@@ -59,7 +59,7 @@ logging.info(f'Script {script_name} started')
 s = dt.datetime.now()
 starttime = t.ctime(t.time())
 start = t.process_time()
-start_time = s.strftime("%d%m%y") + "_" + s.strftime('%H%M')
+start_time = Utils.processing_time_label(s)
 print("Start time :", start_time)
 
 
@@ -181,46 +181,46 @@ MTdf_pst_tot["CPR"] = np.concatenate([MTdf_pst_singleBH["CPR2"] , MTdf_pst_singl
 
 print('Companion: ', np.min(MTdf_pst_tot["Companion"]), np.max(MTdf_pst_tot["Companion"]))
 
-change = (MT_mask['MASKTYPECHANGE1'] == 1) | (MT_mask['MASKTYPECHANGE2'] == 1)
-MTdf_pst_tot["BlackHole_changemsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*change, MTdf_pst_singleBH["BH2"]*change])
-MTdf_pst_tot["Companion_changemsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*change, MTdf_pst_singleBH["CP1"]*change])
-MTdf_pst_tot["Semax_changemsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*change , MTdf_pst_singleBH["SA2"]*change ])  
+change = calc.changed_component_events(MT_mask['MASKTYPECHANGE1'], MT_mask['MASKTYPECHANGE2'])
+MTdf_pst_tot["BlackHole_changemsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], change)
+MTdf_pst_tot["Companion_changemsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], change)
+MTdf_pst_tot["Semax_changemsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], change)
 
 first = MT_mask['MASKFIRSTMT']
-MTdf_pre_tot["BlackHole_firstmsk"] = np.concatenate([MTdf_pre_singleBH["BH1"]*first, MTdf_pre_singleBH["BH2"]*first])
-MTdf_pre_tot["Companion_firstmsk"] = np.concatenate([MTdf_pre_singleBH["CP2"]*first, MTdf_pre_singleBH["CP1"]*first])
-MTdf_pre_tot["Semax_firstmsk"] = np.concatenate([MTdf_pre_singleBH["SA1"]*first , MTdf_pre_singleBH["SA2"]*first ]) 
+MTdf_pre_tot["BlackHole_firstmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["BH1"], MTdf_pre_singleBH["BH2"], first)
+MTdf_pre_tot["Companion_firstmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["CP2"], MTdf_pre_singleBH["CP1"], first)
+MTdf_pre_tot["Semax_firstmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["SA1"], MTdf_pre_singleBH["SA2"], first)
 
 last = MT_mask['MASKLASTMT']
-MTdf_pst_tot["BlackHole_lastmsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*last, MTdf_pst_singleBH["BH2"]*last])
-MTdf_pst_tot["Companion_lastmsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*last, MTdf_pst_singleBH["CP1"]*last])
-MTdf_pst_tot["Semax_lastmsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*last , MTdf_pst_singleBH["SA2"]*last ])
+MTdf_pst_tot["BlackHole_lastmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], last)
+MTdf_pst_tot["Companion_lastmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], last)
+MTdf_pst_tot["Semax_lastmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], last)
 
 print("Checking for NaN values in MTdf_pst_tot['Semax_lastmsk']:", np.isnan(*calc.mylog(MTdf_pst_tot["Semax_lastmsk"],MTdf_pst_tot["BlackHole_lastmsk"])).any())
 
 
-mainsequence_pre = (MT_mask['MASKPREMTBHMS1'] | MT_mask['MASKPREMTBHMS2']) & first
-MTdf_pre_tot["BlackHole_mainpremsk"] = np.concatenate([MTdf_pre_singleBH["BH1"]*mainsequence_pre, MTdf_pre_singleBH["BH2"]*mainsequence_pre])
-MTdf_pre_tot["Companion_mainpremsk"] = np.concatenate([MTdf_pre_singleBH["CP2"]*mainsequence_pre, MTdf_pre_singleBH["CP1"]*mainsequence_pre])
-MTdf_pre_tot["Semax_mainpremsk"] = np.concatenate([MTdf_pre_singleBH["SA1"]*mainsequence_pre , MTdf_pre_singleBH["SA2"]*mainsequence_pre ])
+mainsequence_pre = calc.main_sequence_companion_events(MT_mask['MASKPREMTBHMS1'], MT_mask['MASKPREMTBHMS2'], first)
+MTdf_pre_tot["BlackHole_mainpremsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["BH1"], MTdf_pre_singleBH["BH2"], mainsequence_pre)
+MTdf_pre_tot["Companion_mainpremsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["CP2"], MTdf_pre_singleBH["CP1"], mainsequence_pre)
+MTdf_pre_tot["Semax_mainpremsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["SA1"], MTdf_pre_singleBH["SA2"], mainsequence_pre)
 
-mainsequence_pst = (MT_mask['MASKPSTMTBHMS1'] | MT_mask['MASKPSTMTBHMS2']) & last
-MTdf_pst_tot["BlackHole_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*mainsequence_pst, MTdf_pst_singleBH["BH2"]*mainsequence_pst])
-MTdf_pst_tot["Companion_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*mainsequence_pst, MTdf_pst_singleBH["CP1"]*mainsequence_pst])
-MTdf_pst_tot["Semax_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*mainsequence_pst , MTdf_pst_singleBH["SA2"]*mainsequence_pst ])
-MTdf_pst_tot["OP_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["OP1"]*mainsequence_pst , MTdf_pst_singleBH["OP2"]*mainsequence_pst ])
-MTdf_pst_tot["CompanionR_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["CPR2"]*mainsequence_pst , MTdf_pst_singleBH["CPR1"]*mainsequence_pst ])
-MTdf_pst_tot["BlackHoleR_mainpstmsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*mainsequence_pst, MTdf_pst_singleBH["BH2"]*mainsequence_pst])
+mainsequence_pst = calc.main_sequence_companion_events(MT_mask['MASKPSTMTBHMS1'], MT_mask['MASKPSTMTBHMS2'], last)
+MTdf_pst_tot["BlackHole_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], mainsequence_pst)
+MTdf_pst_tot["Companion_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], mainsequence_pst)
+MTdf_pst_tot["Semax_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], mainsequence_pst)
+MTdf_pst_tot["OP_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["OP1"], MTdf_pst_singleBH["OP2"], mainsequence_pst)
+MTdf_pst_tot["CompanionR_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CPR2"], MTdf_pst_singleBH["CPR1"], mainsequence_pst)
+MTdf_pst_tot["BlackHoleR_mainpstmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], mainsequence_pst)
 mainsequence_pre_Tlim = mainsequence_pre & MT_mask['MASKPREMTORBPER']
-MTdf_pre_tot["BlackHole_mainpreTlimmsk"] = np.concatenate([MTdf_pre_singleBH["BH1"]*mainsequence_pre_Tlim, MTdf_pre_singleBH["BH2"]*mainsequence_pre_Tlim])
-MTdf_pre_tot["Companion_mainpreTlimmsk"] = np.concatenate([MTdf_pre_singleBH["CP2"]*mainsequence_pre_Tlim, MTdf_pre_singleBH["CP1"]*mainsequence_pre_Tlim])
-MTdf_pre_tot["Semax_mainpreTlimmsk"] = np.concatenate([MTdf_pre_singleBH["SA1"]*mainsequence_pre_Tlim , MTdf_pre_singleBH["SA2"]*mainsequence_pre_Tlim ])
+MTdf_pre_tot["BlackHole_mainpreTlimmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["BH1"], MTdf_pre_singleBH["BH2"], mainsequence_pre_Tlim)
+MTdf_pre_tot["Companion_mainpreTlimmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["CP2"], MTdf_pre_singleBH["CP1"], mainsequence_pre_Tlim)
+MTdf_pre_tot["Semax_mainpreTlimmsk"] = calc.concatenate_masked_pair(MTdf_pre_singleBH["SA1"], MTdf_pre_singleBH["SA2"], mainsequence_pre_Tlim)
 
 mainsequence_pst_Tlim = mainsequence_pst & MT_mask['MASKPSTMTORBPER']
-MTdf_pst_tot["BlackHole_mainpstTlimmsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*mainsequence_pst_Tlim, MTdf_pst_singleBH["BH2"]*mainsequence_pst_Tlim])
-MTdf_pst_tot["Companion_mainpstTlimmsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*mainsequence_pst_Tlim, MTdf_pst_singleBH["CP1"]*mainsequence_pst_Tlim])
-MTdf_pst_tot["Semax_mainpstTlimmsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*mainsequence_pst_Tlim , MTdf_pst_singleBH["SA2"]*mainsequence_pst_Tlim ])
-MTdf_pst_tot["OP_mainpstTlimmsk"] = np.concatenate([MTdf_pst_singleBH["OP1"]*mainsequence_pst_Tlim , MTdf_pst_singleBH["OP2"]*mainsequence_pst_Tlim ])
+MTdf_pst_tot["BlackHole_mainpstTlimmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], mainsequence_pst_Tlim)
+MTdf_pst_tot["Companion_mainpstTlimmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], mainsequence_pst_Tlim)
+MTdf_pst_tot["Semax_mainpstTlimmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], mainsequence_pst_Tlim)
+MTdf_pst_tot["OP_mainpstTlimmsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["OP1"], MTdf_pst_singleBH["OP2"], mainsequence_pst_Tlim)
 
 print('Companion: ', np.min(MTdf_pst_tot["Companion_mainpstTlimmsk"]), np.max(MTdf_pst_tot["Companion_mainpstTlimmsk"]))
 
@@ -230,34 +230,26 @@ searchability_index = N/len(searchability)
 # searchability_index = np.sum(MT_mask['MASKPSTMTSEARCHABILITY'])/len(MT_mask['MASKPSTMTSEARCHABILITY'])
 print('Searchability index:', searchability_index)
 mainsequence_pst_alim_masuda = mainsequence_pst & MT_mask['MASKPSTMTSEMAJ_masuda'] 
-MTdf_pst_tot["BlackHole_mainpstalimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*mainsequence_pst_alim_masuda, MTdf_pst_singleBH["BH2"]*mainsequence_pst_alim_masuda])
-MTdf_pst_tot["Companion_mainpstalimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*mainsequence_pst_alim_masuda, MTdf_pst_singleBH["CP1"]*mainsequence_pst_alim_masuda])
-MTdf_pst_tot["Semax_mainpstalimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*mainsequence_pst_alim_masuda , MTdf_pst_singleBH["SA2"]*mainsequence_pst_alim_masuda ])
-MTdf_pst_tot["OP_mainpstalimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["OP1"]*mainsequence_pst_alim_masuda , MTdf_pst_singleBH["OP2"]*mainsequence_pst_alim_masuda ])
+MTdf_pst_tot["BlackHole_mainpstalimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], mainsequence_pst_alim_masuda)
+MTdf_pst_tot["Companion_mainpstalimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], mainsequence_pst_alim_masuda)
+MTdf_pst_tot["Semax_mainpstalimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], mainsequence_pst_alim_masuda)
+MTdf_pst_tot["OP_mainpstalimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["OP1"], MTdf_pst_singleBH["OP2"], mainsequence_pst_alim_masuda)
 
 # print('Number of systems past last MT event with Orbital period less than 30 days:', np.sum(mainsequence_pst_alim_masuda))
 print('Number of searchable systems past last MT event with semaj less than 0.4 au:', searchability_index*np.sum(mainsequence_pst_alim_masuda))
 print('Number of systems past last with semaj less than 0.4 au:', np.sum(mainsequence_pst_alim_masuda))
 
 mainsequence_pst_Tlim_masuda = mainsequence_pst & MT_mask['MASKPSTMTORBPER_masuda']
-MTdf_pst_tot["BlackHole_mainpstTlimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["BH1"]*mainsequence_pst_Tlim_masuda, MTdf_pst_singleBH["BH2"]*mainsequence_pst_Tlim_masuda])
-MTdf_pst_tot["Companion_mainpstTlimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["CP2"]*mainsequence_pst_Tlim_masuda, MTdf_pst_singleBH["CP1"]*mainsequence_pst_Tlim_masuda])
-MTdf_pst_tot["Semax_mainpstTlimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["SA1"]*mainsequence_pst_Tlim_masuda , MTdf_pst_singleBH["SA2"]*mainsequence_pst_Tlim_masuda ])
-MTdf_pst_tot["OP_mainpstTlimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["OP1"]*mainsequence_pst_Tlim_masuda , MTdf_pst_singleBH["OP2"]*mainsequence_pst_Tlim_masuda ])
-MTdf_pst_tot["CPR_mainpstTlimmasudamsk"] = np.concatenate([MTdf_pst_singleBH["CPR2"]*mainsequence_pst_Tlim_masuda , MTdf_pst_singleBH["CPR1"]*mainsequence_pst_Tlim_masuda ])
+MTdf_pst_tot["BlackHole_mainpstTlimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["BH1"], MTdf_pst_singleBH["BH2"], mainsequence_pst_Tlim_masuda)
+MTdf_pst_tot["Companion_mainpstTlimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CP2"], MTdf_pst_singleBH["CP1"], mainsequence_pst_Tlim_masuda)
+MTdf_pst_tot["Semax_mainpstTlimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["SA1"], MTdf_pst_singleBH["SA2"], mainsequence_pst_Tlim_masuda)
+MTdf_pst_tot["OP_mainpstTlimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["OP1"], MTdf_pst_singleBH["OP2"], mainsequence_pst_Tlim_masuda)
+MTdf_pst_tot["CPR_mainpstTlimmasudamsk"] = calc.concatenate_masked_pair(MTdf_pst_singleBH["CPR2"], MTdf_pst_singleBH["CPR1"], mainsequence_pst_Tlim_masuda)
 
 print('Number of searchable systems past last MT event with Orbital period less than 30 days:', searchability_index* np.sum(mainsequence_pst_Tlim_masuda))
 print('Number of systems past last MT event with Orbital period less than 30 days:', np.sum(mainsequence_pst_Tlim_masuda))
-print('Number of systems past last MT with Orbital period less than 30 days:', np.sum((MT_mask['MASKPSTMTORBPER_masuda']) * last))
-print('Number of systems past last MT with orbital period less than 70 days:', np.sum((MT_mask['MASKPSTMTORBPER']) * last))
-print('Number of bhms past last MT with Orbital period less than 30 days:', np.sum((MT_mask['MASKPSTMTORBPER_masuda']) * mainsequence_pst))
-print('Number of bhms past last MT with orbital period less than 70 days:', np.sum((MT_mask['MASKPSTMTORBPER']) * mainsequence_pst))
-print('max Orbital period in days masuda:', np.max(MTdf_pst_tot["OP_mainpstTlimmasudamsk"]))
-print('mean Orbital period in days masuda:', np.mean(MTdf_pst_tot["OP_mainpstTlimmasudamsk"]))
-print('max semimajor axis in au masuda:', np.max(MTdf_pst_tot["Semax_mainpstTlimmasudamsk"]))
-print('max orbital period in days:', np.max(MTdf_pst_tot["OP_mainpstTlimmsk"]))
-print('mean orbital period in days:', np.mean(MTdf_pst_tot["OP_mainpstTlimmsk"]))
-print('max semimajor axis in au:', np.max(MTdf_pst_tot["Semax_mainpstTlimmsk"]))
+calc.print_post_transfer_period_counts(MT_mask, last, mainsequence_pst, printer=print)
+calc.print_post_transfer_orbital_summary(MTdf_pst_tot, printer=print)
 print('min semimajor axis in au:', np.min(MTdf_pst_tot["Semax_mainpstTlimmsk"]), 'number of systems:', len(MTdf_pst_tot["Semax_mainpstTlimmsk"]))
 print('min non zero semimajor axis in au:', np.min([x for x in MTdf_pst_tot["Semax_mainpstTlimmsk"] if x > 0.0]), 'number of systems:', len([x for x in MTdf_pst_tot["Semax_mainpstTlimmsk"] if x > 0.0]))
 print('star radius and bh radius where the SA is minimum:', MTdf_pst_tot["CompanionR_mainpstmsk"][np.where(MTdf_pst_tot["Semax_mainpstTlimmsk"]== np.min([x for x in MTdf_pst_tot["Semax_mainpstTlimmsk"] if x > 0.0]))[0][0]] )

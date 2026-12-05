@@ -14,6 +14,9 @@ from datetime import datetime
 import matplotlib.pyplot as plt  #for plotting
 import matplotlib
 
+from tdpy.exoplanet import orbital_period_from_gravitational_parameter as _orbital_period_kernel
+from tdpy.astro import days_per_julian_year
+
 matplotlib.use("Agg")
 
 # Displays Time
@@ -133,13 +136,13 @@ for IMF in IMFs:
         Ms = massZamsSP2
         M = (Mp + Ms)
         A = semimajorAxisSP
-        orbitalPeriodSP = (np.sqrt((4 * np.pi**2 * A**3)) / np.sqrt(G * M)) * 365.25
+        orbitalPeriodSP = _orbital_period_kernel(A, G * M, separate_square_roots=True) * days_per_julian_year()
 
         Mp = massDCO1
         Ms = massDCO2
         M = (Mp + Ms)
         A = semimajorAxisDC
-        orbitalPeriodDC = (np.sqrt((4 * np.pi**2 * A**3)) / np.sqrt(G * M)) * 365.25
+        orbitalPeriodDC = _orbital_period_kernel(A, G * M, separate_square_roots=True) * days_per_julian_year()
 
         i = np.random.uniform(0,180,len(seedsDC))
 
